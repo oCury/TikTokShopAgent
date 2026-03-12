@@ -1,0 +1,50 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build outputs
+dist
+.next
+.turbo
+out
+build
+
+# Environment files (SENSITIVE - Never commit)
+.env
+.env.local
+.env.*.local
+.env.prod
+.env.production
+
+# Keep example and test env files (non-sensitive)
+!.env.test
+!.env.example
+!.env.prod.example
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Testing
+coverage
+.vitest
+
+# Prisma
+packages/database/prisma/migrations/.migration_lock.toml
+
+# Misc
+*.tsbuildinfo
+.eslintcache

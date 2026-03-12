@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskStatus {
+  PENDING_RESEARCH
+  PENDING_MARKETING
+  PENDING_DESIGN
+  PENDING_APPROVAL
+  PENDING_PUBLISH
+  COMPLETED
+  FAILED
+}
+
+enum AssetType {
+  IMAGE
+  VIDEO
+  AUDIO
+}
+
+model CampaignTask {
+  id                 String    @id @default(uuid()) @db.Uuid
+  productUrl         String?
+  status             TaskStatus @default(PENDING_RESEARCH)
+  researchPayload    Json?
+  marketingPayload   Json?
+  designPayload      Json?
+  publishingPayload  Json?
+  analyticsPayload   Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  assets             Asset[]
+  performanceMetrics PerformanceMetrics?
+  winningPatterns    WinningPatterns?
+}
+
+model Asset {
+  id             String      @id @default(uuid()) @db.Uuid
+  campaignTaskId String      @db.Uuid
+  type           AssetType
+  storageUrl     String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  campaignTask   CampaignTask @relation(fields: [campaignTaskId], references: [id], onDelete: Cascade)
+
+  @@index([campaignTaskId])
+}
+
+model PerformanceMetrics {
+  id             String   @id @default(uuid()) @db.Uuid
+  campaignTaskId String   @unique @db.Uuid
+  views          Int      @default(0)
+  ctr            Float    @default(0)
+  gmv            Float    @default(0)
+  roas           Float    @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  campaignTask   CampaignTask @relation(fields: [campaignTaskId], references: [id], onDelete: Cascade)
+}
+
+model WinningPatterns {
+  id             String   @id @default(uuid()) @db.Uuid
+  campaignTaskId String   @unique @db.Uuid
+  hookText       String
+  visualStyle    String
+  averageRoas    Float
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  campaignTask   CampaignTask @relation(fields: [campaignTaskId], references: [id], onDelete: Cascade)
+}

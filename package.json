@@ -1,0 +1,33 @@
+{
+  "name": "TikTokShopAgent",
+  "private": true,
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "check-types": "turbo run check-types",
+    "test": "turbo run test",
+    "validate": "turbo run lint check-types test build",
+    "validate:ci": "turbo run lint check-types build",
+    "db:generate": "turbo run db:generate --filter=@repo/database",
+    "db:push": "turbo run db:push --filter=@repo/database",
+    "db:migrate": "turbo run db:migrate --filter=@repo/database",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "devDependencies": {
+    "prettier": "^3.7.4",
+    "turbo": "^2.8.15",
+    "typescript": "5.9.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "npm@10.9.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}
