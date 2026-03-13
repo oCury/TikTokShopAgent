@@ -1,7 +1,7 @@
 import type { PrismaClient, CampaignTask, TaskStatus } from "@prisma/client";
 import { ResearchHandler } from "../handlers/ResearchHandler.js";
 import { MarketingHandler } from "../handlers/MarketingHandler.js";
-import { DesignHandler } from "../handlers/DesignHandler.js";
+import { DesignHandler, QuotaExceededError } from "../handlers/DesignHandler.js";
 import { PublishingHandler } from "../handlers/PublishingHandler.js";
 import { AnalyticsHandler } from "../handlers/AnalyticsHandler.js";
 
@@ -148,6 +148,13 @@ export class AgentWorker {
 
       return true;
     } catch (error) {
+      if (error instanceof QuotaExceededError) {
+        console.warn(
+          `⚠️ Task ${task.id} deferred: ${error.message}. Will retry when quota resets.`
+        );
+        return false;
+      }
+
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
 

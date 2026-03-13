@@ -77,3 +77,10 @@ model WinningPatterns {
 
   campaignTask   CampaignTask @relation(fields: [campaignTaskId], references: [id], onDelete: Cascade)
 }
+
+model SystemConfig {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Int
+  updatedAt DateTime @updatedAt
+}

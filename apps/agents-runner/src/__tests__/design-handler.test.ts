@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { prisma } from "./setup.js";
-import { DesignHandler } from "../handlers/DesignHandler.js";
+import { DesignHandler, QuotaExceededError } from "../handlers/DesignHandler.js";
+import type { IQuotaService } from "../services/QuotaService.js";
 
 const mockVideoAPIResponse = (actType: string) => ({
   videoId: `vid_${Math.random().toString(36).substring(7)}`,
@@ -241,6 +242,112 @@ describe("DesignHandler", () => {
         expect(asset.type).toBe("VIDEO");
         expect(asset.id).toBeDefined();
       });
+    });
+  });
+
+  describe("Daily Quota Circuit Breaker", () => {
+    it("should throw QuotaExceededError when daily video limit is reached", async () => {
+      const mockQuotaService: IQuotaService = {
+        checkDailyVideoQuota: vi.fn().mockResolvedValue(false),
+        getDailyVideoCount: vi.fn().mockResolvedValue(10),
+        getDailyVideoLimit: vi.fn().mockResolvedValue(10),
+        assertQuotaAvailable: vi.fn().mockRejectedValue(
+          new QuotaExceededError(10, 10)
+        ),
+      };
+
+      const quotaHandler = new DesignHandler(prisma, {
+        fetchFn: mockFetch,
+        quotaService: mockQuotaService,
+      });
+
+      const task = await prisma.campaignTask.create({
+        data: {
+          productUrl: "https://tiktokshop.com/product/quota-test",
+          status: "PENDING_DESIGN",
+          marketingPayload: {
+            script: {
+              act1: { type: "POV_HOOK", content: "Hook", duration: "3s" },
+              act2: { type: "VISUAL_TRANSITION", content: "Trans", duration: "5s" },
+              act3: { type: "SCARCITY_CTA", content: "CTA", duration: "3s" },
+            },
+          },
+        },
+      });
+
+      await expect(quotaHandler.handle(task)).rejects.toThrow(QuotaExceededError);
+      await expect(quotaHandler.handle(task)).rejects.toThrow(/quota exceeded/i);
+    });
+
+    it("should NOT call the video API when quota is exceeded", async () => {
+      const mockQuotaService: IQuotaService = {
+        checkDailyVideoQuota: vi.fn().mockResolvedValue(false),
+        getDailyVideoCount: vi.fn().mockResolvedValue(10),
+        getDailyVideoLimit: vi.fn().mockResolvedValue(10),
+        assertQuotaAvailable: vi.fn().mockRejectedValue(
+          new QuotaExceededError(10, 10)
+        ),
+      };
+
+      const quotaHandler = new DesignHandler(prisma, {
+        fetchFn: mockFetch,
+        quotaService: mockQuotaService,
+      });
+
+      const task = await prisma.campaignTask.create({
+        data: {
+          productUrl: "https://tiktokshop.com/product/no-api-call",
+          status: "PENDING_DESIGN",
+          marketingPayload: {
+            script: {
+              act1: { type: "POV_HOOK", content: "Hook", duration: "3s" },
+              act2: { type: "VISUAL_TRANSITION", content: "Trans", duration: "5s" },
+              act3: { type: "SCARCITY_CTA", content: "CTA", duration: "3s" },
+            },
+          },
+        },
+      });
+
+      try {
+        await quotaHandler.handle(task);
+      } catch (e) {
+        // Expected to throw
+      }
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("should proceed with generation when quota is available", async () => {
+      const mockQuotaService: IQuotaService = {
+        checkDailyVideoQuota: vi.fn().mockResolvedValue(true),
+        getDailyVideoCount: vi.fn().mockResolvedValue(5),
+        getDailyVideoLimit: vi.fn().mockResolvedValue(10),
+        assertQuotaAvailable: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const quotaHandler = new DesignHandler(prisma, {
+        fetchFn: mockFetch,
+        quotaService: mockQuotaService,
+      });
+
+      const task = await prisma.campaignTask.create({
+        data: {
+          productUrl: "https://tiktokshop.com/product/quota-available",
+          status: "PENDING_DESIGN",
+          marketingPayload: {
+            script: {
+              act1: { type: "POV_HOOK", content: "Hook", duration: "3s" },
+              act2: { type: "VISUAL_TRANSITION", content: "Trans", duration: "5s" },
+              act3: { type: "SCARCITY_CTA", content: "CTA", duration: "3s" },
+            },
+          },
+        },
+      });
+
+      const result = await quotaHandler.handle(task);
+
+      expect(result.assets).toHaveLength(3);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
     });
   });
 });

@@ -2,8 +2,12 @@ import type { PrismaClient, CampaignTask } from "@prisma/client";
 import type { MarketingPayload, ScriptAct } from "./MarketingHandler.js";
 import type { IVideoGeneratorService } from "../integrations/types.js";
 import type { ILumaVideoService } from "../integrations/LumaVideoService.js";
+import type { IQuotaService } from "../services/QuotaService.js";
 import { LumaVideoService, LumaAPIError } from "../integrations/LumaVideoService.js";
 import { APIError, RateLimitError, TimeoutError } from "../integrations/types.js";
+import { QuotaService, QuotaExceededError } from "../services/QuotaService.js";
+
+export { QuotaExceededError };
 
 export interface VideoGenerationResult {
   videoId: string;
@@ -26,6 +30,7 @@ type FetchFn = typeof fetch;
 export interface DesignHandlerOptions {
   videoService?: IVideoGeneratorService;
   lumaService?: ILumaVideoService;
+  quotaService?: IQuotaService;
   fetchFn?: FetchFn;
   apiUrl?: string;
 }
@@ -36,6 +41,7 @@ export class DesignHandler {
   private apiUrl: string;
   private videoService: IVideoGeneratorService | null;
   private lumaService: ILumaVideoService | null;
+  private quotaService: IQuotaService | null;
 
   constructor(prisma: PrismaClient, fetchFnOrOptions?: FetchFn | DesignHandlerOptions, apiUrl?: string) {
     this.prisma = prisma;
@@ -45,20 +51,27 @@ export class DesignHandler {
       this.apiUrl = apiUrl || process.env.VIDEO_AI_API_URL || "https://api.lumalabs.ai/dream-machine/v1";
       this.videoService = null;
       this.lumaService = null;
+      this.quotaService = null;
     } else if (fetchFnOrOptions && typeof fetchFnOrOptions === "object") {
       this.fetchFn = fetchFnOrOptions.fetchFn || null;
       this.apiUrl = fetchFnOrOptions.apiUrl || process.env.VIDEO_AI_API_URL || "https://api.lumalabs.ai/dream-machine/v1";
       this.videoService = fetchFnOrOptions.videoService || null;
       this.lumaService = fetchFnOrOptions.lumaService || null;
+      this.quotaService = fetchFnOrOptions.quotaService || null;
     } else {
       this.fetchFn = null;
       this.apiUrl = process.env.VIDEO_AI_API_URL || "https://api.lumalabs.ai/dream-machine/v1";
       this.videoService = null;
       this.lumaService = new LumaVideoService();
+      this.quotaService = new QuotaService(prisma);
     }
   }
 
   async handle(task: CampaignTask): Promise<DesignPayload> {
+    if (this.quotaService) {
+      await this.quotaService.assertQuotaAvailable();
+    }
+
     if (!task.marketingPayload) {
       throw new Error("Missing marketing payload: cannot generate video content");
     }
@@ -76,6 +89,15 @@ export class DesignHandler {
     const generatedAssets: DesignPayload["assets"] = [];
 
     for (const act of acts) {
+      if (this.quotaService) {
+        const hasQuota = await this.quotaService.checkDailyVideoQuota();
+        if (!hasQuota) {
+          const count = await this.quotaService.getDailyVideoCount();
+          const limit = await this.quotaService.getDailyVideoLimit();
+          throw new QuotaExceededError(count, limit);
+        }
+      }
+
       const result = await this.generateVideo(act.data, task.id);
 
       await this.prisma.asset.create({
